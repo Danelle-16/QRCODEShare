@@ -1,0 +1,13 @@
+```text
+quickshare/
+ app.py
+ ui/
+ core/
+ network/
+ qr/
+ security/
+ api/
+ templates/
+ static/
+ tests/
+```

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Download your shared file securely via QuickShare QR">
+    <title>QuickShare QR - Download {{ file_name }}</title>
+    <style>
+        /* Inline styles so page works fully offline on local network */
+        :root {
+            --bg: #0a0a1a;
+            --card: rgba(20, 20, 45, 0.92);
+            --card-sub: rgba(255, 255, 255, 0.04);
+            --border: rgba(255, 255, 255, 0.08);
+            --text: #f0f0f5;
+            --text2: #9b9bc0;
+            --accent: #6c63ff;
+            --success: #22c55e;
+            --error: #ef4444;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+        .bg { position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; }
+        .orb {
+            position:absolute; border-radius:50%; filter:blur(80px); opacity:0.5;
+            animation: float 20s ease-in-out infinite;
+        }
+        .orb-1 { width:400px; height:400px; background:radial-gradient(circle,#6c63ff,transparent 70%); top:-100px; left:-100px; }
+        .orb-2 { width:350px; height:350px; background:radial-gradient(circle,#e040fb,transparent 70%); bottom:-80px; right:-80px; animation-delay:-7s; }
+        .orb-3 { width:300px; height:300px; background:radial-gradient(circle,#00bcd4,transparent 70%); top:50%; left:50%; transform:translate(-50%,-50%); animation-delay:-14s; }
+        @keyframes float {
+            0%,100% { transform:translate(0,0) scale(1); }
+            25% { transform:translate(30px,-30px) scale(1.05); }
+            50% { transform:translate(-20px,20px) scale(0.95); }
+            75% { transform:translate(15px,15px) scale(1.02); }
+        }
+        .container { position:relative; z-index:1; width:100%; max-width:420px; padding:20px; }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 40px 32px;
+            box-shadow: 0 24px 80px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            opacity: 1;
+        }
+        @keyframes cardIn { from { opacity:0; transform:translateY(30px) scale(0.96); } to { opacity:1; transform:translateY(0) scale(1); } }
+        .header { text-align:center; margin-bottom:32px; }
+        .logo { color:var(--accent); margin-bottom:12px; }
+        .title { font-size:1.5rem; font-weight:700; letter-spacing:-0.5px; }
+        .subtitle { font-size:0.85rem; color:var(--text2); margin-top:4px; font-weight:300; }
+        .file-info {
+            text-align:center; margin-bottom:28px; padding:20px;
+            background:var(--card-sub); border-radius:12px; border:1px solid var(--border);
+        }
+        .file-icon { color:var(--accent); margin-bottom:12px; }
+        .file-name { font-size:1.1rem; font-weight:600; word-break:break-all; margin-bottom:8px; }
+        .file-meta { display:flex; align-items:center; justify-content:center; gap:10px; }
+        .file-size { font-size:0.9rem; color:var(--text2); font-weight:500; }
+        .badge { font-size:0.7rem; padding:3px 8px; background:var(--accent); border-radius:20px; font-weight:600; text-transform:uppercase; color:#fff; }
+        .pw-section { margin-bottom:20px; }
+        .pw-label { display:block; font-size:0.8rem; font-weight:500; color:var(--text2); margin-bottom:8px; }
+        .pw-input {
+            width:100%; padding:14px 16px; background:var(--card-sub);
+            border:1px solid var(--border); border-radius:12px;
+            color:var(--text); font-size:0.95rem; outline:none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .pw-input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(108,99,255,0.4); }
+        .pw-input::placeholder { color:var(--text2); opacity:0.6; }
+        .pw-error { font-size:0.8rem; color:var(--error); margin-top:6px; min-height:1.2em; }
+        .dl-btn {
+            width:100%; padding:16px; border:none; border-radius:12px; color:#fff;
+            font-size:1rem; font-weight:600; cursor:pointer;
+            display:flex; align-items:center; justify-content:center; gap:10px;
+            background: linear-gradient(135deg, var(--accent), #8b5cf6);
+            box-shadow: 0 4px 24px rgba(108,99,255,0.4);
+            transition: transform 0.15s, box-shadow 0.15s;
+            text-decoration: none;
+        }
+        .dl-btn:hover { transform:translateY(-2px); box-shadow:0 8px 32px rgba(108,99,255,0.4); }
+        .dl-btn:active { transform:translateY(0); }
+        .progress { margin-top:8px; }
+        .prog-track { height:8px; background:var(--card-sub); border-radius:4px; overflow:hidden; }
+        .prog-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),#8b5cf6); border-radius:4px; transition:width 0.3s ease; }
+        .prog-info { display:flex; justify-content:space-between; margin-top:8px; font-size:0.8rem; color:var(--text2); }
+        .success { text-align:center; padding:20px 0; animation:cardIn 0.4s ease both; }
+        .success-text { font-size:1.1rem; font-weight:600; color:var(--success); margin-top:12px; }
+        .footer { text-align:center; margin-top:24px; padding-top:20px; border-top:1px solid var(--border); }
+        .dl-count { font-size:0.8rem; color:var(--text2); margin-bottom:8px; }
+        .powered { font-size:0.7rem; color:var(--text2); opacity:0.6; }
+        .hidden { display:none !important; }
+        @media (max-width:480px) { .card { padding:28px 20px; } .title { font-size:1.3rem; } }
+        @media (prefers-color-scheme:light) {
+            :root {
+                --bg:#f0f0f8;
+                --card:rgba(255,255,255,0.92);
+                --card-sub:rgba(0,0,0,0.04);
+                --border:rgba(0,0,0,0.08);
+                --text:#1a1a2e;
+                --text2:#6b6b8a;
+            }
+            .orb { opacity:0.25; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+    </div>
+    <main class="container">
+        <div class="card">
+            <div class="header">
+                <div class="logo">
+                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="2.5"/><rect x="28" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="2.5"/><rect x="4" y="28" width="16" height="16" rx="3" stroke="currentColor" stroke-width="2.5"/><rect x="28" y="28" width="8" height="8" rx="2" fill="currentColor"/><rect x="38" y="28" width="6" height="6" rx="1.5" fill="currentColor" opacity="0.6"/><rect x="28" y="38" width="6" height="6" rx="1.5" fill="currentColor" opacity="0.6"/></svg>
+                </div>
+                <h1 class="title">QuickShare QR</h1>
+                <p class="subtitle">Secure local file transfer</p>
+            </div>
+            <div class="file-info">
+                <div class="file-icon">
+                    {% if is_folder %}
+                    <svg width="56" height="56" viewBox="0 0 56 56" fill="none"><path d="M7 14C7 11.2 9.2 9 12 9H22L26 14H44C46.8 14 49 16.2 49 19V42C49 44.8 46.8 47 44 47H12C9.2 47 7 44.8 7 42V14Z" stroke="currentColor" stroke-width="2.5"/></svg>
+                    {% else %}
+                    <svg width="56" height="56" viewBox="0 0 56 56" fill="none"><path d="M14 7H34L44 17V47C44 48.1 43.1 49 42 49H14C12.9 49 12 48.1 12 47V9C12 7.9 12.9 7 14 7Z" stroke="currentColor" stroke-width="2.5"/><path d="M34 7V17H44" stroke="currentColor" stroke-width="2.5"/></svg>
+                    {% endif %}
+                </div>
+                <h2 class="file-name">{{ file_name }}</h2>
+                <div class="file-meta">
+                    <span class="file-size">{{ file_size }}</span>
+                    {% if is_folder %}<span class="badge">Folder (ZIP)</span>{% endif %}
+                </div>
+            </div>
+
+            {% if has_password %}
+            <div class="pw-section" id="pw-section">
+                <label for="pw" class="pw-label">Password Required</label>
+                <input type="password" id="pw" class="pw-input" placeholder="Enter download password" autocomplete="off">
+                <p class="pw-error" id="pw-error"></p>
+            </div>
+            {% endif %}
+
+            <!-- Direct download link (works natively on ALL mobile browsers without page unload) -->
+            {% if not has_password %}
+            <a class="dl-btn" id="dl-btn" href="/api/file/{{ token }}" download="{{ file_name }}" onclick="startDownload(event)">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Download File</span>
+            </a>
+            {% else %}
+            <button class="dl-btn" id="dl-btn" type="button" onclick="startDownload(event)">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Download File</span>
+            </button>
+            {% endif %}
+
+            <div class="progress hidden" id="progress">
+                <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+                <div class="prog-info"><span id="prog-pct">Starting download...</span><span id="prog-detail">Please wait</span></div>
+            </div>
+
+            <div class="success hidden" id="success">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                <p class="success-text">Download Initiated!</p>
+                <p style="font-size:0.8rem;color:var(--text2);margin-top:8px;">Check your phone's browser downloads or notification bar.</p>
+            </div>
+
+            <div class="footer">
+                <p class="dl-count"><span id="dl-count">{{ download_count }}</span> download(s)</p>
+                <p class="powered">Shared via <strong>QuickShare QR</strong></p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+    var TOKEN = "{{ token }}";
+    var FILE_NAME = "{{ file_name }}";
+    var HAS_PASSWORD = {% if has_password %}true{% else %}false{% endif %};
+
+    function triggerNativeDownload(targetUrl) {
+        // Create an explicit anchor element with download attribute to trigger
+        // native mobile browser download prompt without unloading the page
+        var tempLink = document.createElement("a");
+        tempLink.href = targetUrl;
+        tempLink.download = FILE_NAME || "";
+        tempLink.style.display = "none";
+        document.body.appendChild(tempLink);
+        tempLink.click();
+        setTimeout(function() {
+            if (tempLink.parentNode) {
+                tempLink.parentNode.removeChild(tempLink);
+            }
+        }, 1000);
+    }
+
+    function startDownload(e) {
+        var url = "/api/file/" + TOKEN;
+
+        // Handle password case
+        if (HAS_PASSWORD) {
+            if (e) e.preventDefault();
+            var pwInput = document.getElementById("pw");
+            var pw = pwInput ? pwInput.value.trim() : "";
+            if (!pw) {
+                document.getElementById("pw-error").textContent = "Please enter the password";
+                if (pwInput) pwInput.focus();
+                return;
+            }
+            url += "?password=" + encodeURIComponent(pw);
+            triggerNativeDownload(url);
+        }
+
+        var btn = document.getElementById("dl-btn");
+        var progress = document.getElementById("progress");
+        var success = document.getElementById("success");
+
+        btn.classList.add("hidden");
+        progress.classList.remove("hidden");
+        if (success) success.classList.add("hidden");
+
+        // Update UI to show download state without unloading window
+        setTimeout(function() {
+            progress.classList.add("hidden");
+            if (success) success.classList.remove("hidden");
+            var countEl = document.getElementById("dl-count");
+            if (countEl) countEl.textContent = parseInt(countEl.textContent || "0") + 1;
+            
+            // Re-enable button after 4s
+            setTimeout(function() {
+                btn.classList.remove("hidden");
+            }, 4000);
+        }, 1200);
+    }
+
+    // Enter key for password
+    var pwInput = document.getElementById("pw");
+    if (pwInput) {
+        pwInput.addEventListener("keydown", function(e) {
+            if (e.key === "Enter") startDownload(e);
+        });
+    }
+    </script>
+</body>
+</html>
